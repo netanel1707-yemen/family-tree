@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="color-scheme" content="dark">
+<title>עץ המשפחה</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif;
+  background:#14110f; color:#e8e0d4;
+  display:flex; align-items:center; justify-content:center;
+  padding:24px; padding-bottom:max(24px,env(safe-area-inset-bottom));
+  -webkit-text-size-adjust:100%;
+}
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none;
+  background:radial-gradient(90vw 70vh at 50% -10%,rgba(196,150,74,.16),transparent 65%);
+}
+.box{width:100%; max-width:380px; text-align:center; position:relative}
+.tree{width:46px; height:46px; margin:0 auto 22px; opacity:.85}
+h1{font-size:25px; font-weight:600; letter-spacing:-.4px; margin-bottom:7px}
+.sub{font-size:14px; color:#9a8f80; line-height:1.6; margin-bottom:30px}
+form{display:flex; flex-direction:column; gap:11px}
+input{
+  width:100%; padding:15px 17px; font-size:16px; font-family:inherit;
+  background:#1f1b18; color:#e8e0d4; text-align:center;
+  border:1px solid #3a332c; border-radius:12px; outline:none;
+  transition:border-color .15s, background .15s;
+}
+input::placeholder{color:#6b6054}
+input:focus{border-color:#c4964a; background:#241f1b}
+button{
+  width:100%; padding:15px; font-size:16px; font-weight:600; font-family:inherit;
+  background:#c4964a; color:#14110f; border:0; border-radius:12px; cursor:pointer;
+  transition:opacity .15s;
+}
+button:active{opacity:.75}
+button:disabled{opacity:.45; cursor:default}
+.msg{min-height:20px; font-size:13.5px; margin-top:16px; line-height:1.5}
+.err{color:#e0806b}
+.wait{color:#9a8f80}
+.bar{height:3px; background:#2a2521; border-radius:3px; overflow:hidden; margin-top:14px; opacity:0; transition:opacity .2s}
+.bar.on{opacity:1}
+.bar i{display:block; height:100%; width:0%; background:#c4964a; transition:width .25s}
+.foot{margin-top:34px; font-size:11.5px; color:#5c5248; line-height:1.7}
+</style>
+</head>
+<body>
+<div class="box">
+  <svg class="tree" viewBox="0 0 24 24" fill="none" stroke="#c4964a" stroke-width="1.4" stroke-linecap="round">
+    <path d="M12 21v-7"/><path d="M12 14l-4.5-4"/><path d="M12 14l4.5-4"/>
+    <circle cx="12" cy="4.6" r="2.4"/><circle cx="6" cy="9" r="2.4"/><circle cx="18" cy="9" r="2.4"/>
+    <path d="M12 7v3.6"/>
+  </svg>
+  <h1>עץ המשפחה</h1>
+  <p class="sub">נאמני · פרג׳י · למאי<br>מדר · כורש · ליברמן · סבירסקי</p>
+  <form id="f">
+    <input id="p" type="password" placeholder="סיסמת המשפחה" autocomplete="current-password"
+           autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" required>
+    <button id="b" type="submit">כניסה</button>
+  </form>
+  <div class="bar" id="bar"><i id="fill"></i></div>
+  <div class="msg" id="m"></div>
+  <p class="foot">התוכן מוצפן ב-AES-256.<br>בלי הסיסמה אין כאן מה לקרוא — גם לא לנו.</p>
+</div>
+
+<script>
+(function(){
+var P=document.getElementById('p'), B=document.getElementById('b'),
+    M=document.getElementById('m'), BAR=document.getElementById('bar'), FILL=document.getElementById('fill');
+
+function say(t,cls){ M.textContent=t; M.className='msg '+(cls||''); }
+function prog(pct){ BAR.classList.add('on'); FILL.style.width=pct+'%'; }
+
+var cached=null;
+async function getBlob(){
+  if(cached) return cached;
+  var r=await fetch('data.bin');
+  if(!r.ok) throw new Error('fetch');
+  var total=+(r.headers.get('content-length')||0), chunks=[], got=0;
+  var rd=r.body && r.body.getReader ? r.body.getReader() : null;
+  if(!rd){ cached=new Uint8Array(await r.arrayBuffer()); return cached; }
+  for(;;){
+    var s=await rd.read();
+    if(s.done) break;
+    chunks.push(s.value); got+=s.value.length;
+    if(total) prog(Math.round(got/total*70));
+  }
+  var out=new Uint8Array(got), o=0;
+  chunks.forEach(function(c){ out.set(c,o); o+=c.length; });
+  cached=out; return out;
+}
+
+async function gunzip(buf){
+  if(typeof DecompressionStream==='undefined') throw new Error('nogzip');
+  var ds=new DecompressionStream('gzip');
+  var st=new Blob([buf]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(st).arrayBuffer());
+}
+
+document.getElementById('f').addEventListener('submit', async function(e){
+  e.preventDefault();
+  var pass=P.value;
+  if(!pass) return;
+  B.disabled=true; P.disabled=true;
+
+  try{
+    if(!crypto || !crypto.subtle) throw new Error('nocrypto');
+
+    say('מוריד…','wait');
+    var blob=await getBlob();
+
+    say('מפענח… זה לוקח רגע','wait'); prog(80);
+    await new Promise(function(r){ setTimeout(r,40); });
+
+    var salt=blob.slice(0,16), iv=blob.slice(16,28), body=blob.slice(28);
+    var base=await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    var key=await crypto.subtle.deriveKey(
+      {name:'PBKDF2', salt:salt, iterations:310000, hash:'SHA-256'},
+      base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+
+    var plain;
+    try{
+      plain=await crypto.subtle.decrypt({name:'AES-GCM', iv:iv}, key, body);
+    }catch(x){
+      B.disabled=false; P.disabled=false; BAR.classList.remove('on'); FILL.style.width='0%';
+      say('סיסמה שגויה. נסה שוב.','err');
+      P.value=''; P.focus();
+      return;
+    }
+
+    prog(94);
+    var html=new TextDecoder().decode(await gunzip(new Uint8Array(plain)));
+    prog(100);
+
+    document.open(); document.write(html); document.close();
+
+  }catch(err){
+    B.disabled=false; P.disabled=false; BAR.classList.remove('on');
+    if(err.message==='nocrypto')      say('הדפדפן הזה ישן מדי. נסה דפדפן מעודכן.','err');
+    else if(err.message==='nogzip')   say('הדפדפן הזה ישן מדי. נסה Chrome או Safari מעודכנים.','err');
+    else if(err.message==='fetch')    say('לא הצלחתי להוריד את הנתונים. בדוק חיבור ונסה שוב.','err');
+    else                              say('משהו השתבש. רענן ונסה שוב.','err');
+  }
+});
+P.focus();
+})();
+</script>
+</body>
+</html>
