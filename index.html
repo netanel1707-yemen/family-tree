@@ -81,7 +81,7 @@ var pending=null;
 function getBlob(){ if(!pending) pending=load().catch(function(e){ pending=null; throw e; }); return pending; }
 async function load(){
   if(cached) return cached;
-  var r=await fetch('data.bin?v=51f5eb085546',{});
+  var r=await fetch('data.bin?v=c623532080f8',{});
   if(!r.ok) throw new Error('fetch');
   var total=+(r.headers.get('content-length')||0), chunks=[], got=0;
   var rd=r.body && r.body.getReader ? r.body.getReader() : null;
@@ -179,7 +179,7 @@ document.getElementById('f').addEventListener('submit', async function(e){
 
     /* התמונות יורדות ברקע, אחרי שהעץ כבר על המסך */
     window.__MEDIA=function(cb){
-      fetch('media.bin?v=51f5eb085546').then(function(r){ if(!r.ok) throw 0; return r.arrayBuffer(); })
+      fetch('media.bin?v=c623532080f8').then(function(r){ if(!r.ok) throw 0; return r.arrayBuffer(); })
       .then(function(b){ return crypto.subtle.decrypt({name:'AES-GCM', iv:new Uint8Array(b,0,12)}, key, new Uint8Array(b,12)); })
       .then(function(b){ return gunzip(new Uint8Array(b)); })
       .then(function(b){ cb(JSON.parse(new TextDecoder().decode(b))); }).catch(function(){
