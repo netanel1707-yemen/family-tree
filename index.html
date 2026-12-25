@@ -79,7 +79,7 @@ function prog(pct){ BAR.classList.add('on'); FILL.style.width=pct+'%'; }
 var cached=null;
 async function getBlob(){
   if(cached) return cached;
-  var r=await fetch('data.bin?v=3fa94de3fe3e',{cache:'no-cache'});
+  var r=await fetch('data.bin?v=64537b56a888',{cache:'no-cache'});
   if(!r.ok) throw new Error('fetch');
   var total=+(r.headers.get('content-length')||0), chunks=[], got=0;
   var rd=r.body && r.body.getReader ? r.body.getReader() : null;
@@ -95,8 +95,50 @@ async function getBlob(){
   cached=out; return out;
 }
 
+/* פריסת gzip בקוד, לדפדפנים ישנים שאין בהם DecompressionStream (אייפון לפני iOS 16.4) */
+function inflate(src){
+  var n=src.length, out=new Uint8Array(src[n-4]|src[n-3]<<8|src[n-2]<<16|src[n-1]<<24), op=0, ip=10, fl=src[3], bb=0, bc=0;
+  if(fl&4) ip+=2+(src[ip]|src[ip+1]<<8);
+  if(fl&8) while(src[ip++]);
+  if(fl&16) while(src[ip++]);
+  if(fl&2) ip+=2;
+  function bits(k){ while(bc<k){ bb|=src[ip++]<<bc; bc+=8; } var r=bb&((1<<k)-1); bb>>>=k; bc-=k; return r; }
+  function tree(L){
+    var cnt=new Uint16Array(16), of=new Uint16Array(16), sy=new Uint16Array(L.length), i;
+    for(i=0;i<L.length;i++) cnt[L[i]]++;
+    cnt[0]=0;
+    for(i=1;i<16;i++) of[i]=of[i-1]+cnt[i-1];
+    for(i=0;i<L.length;i++) if(L[i]) sy[of[L[i]]++]=i;
+    return {c:cnt,s:sy};
+  }
+  function sym(t){ var code=0,first=0,idx=0; for(var l=1;l<16;l++){ code|=bits(1); var c=t.c[l]; if(code-c<first) return t.s[idx+(code-first)]; idx+=c; first+=c; first<<=1; code<<=1; } throw new Error('gz'); }
+  var LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],
+      LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
+      DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],
+      DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13],
+      OR=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15], end=0;
+  while(!end){
+    end=bits(1); var ty=bits(2), lt, dt, i;
+    if(ty===0){ bb=0; bc=0; var ln=src[ip]|src[ip+1]<<8; ip+=4; out.set(src.subarray(ip,ip+ln),op); op+=ln; ip+=ln; continue; }
+    if(ty===3) throw new Error('gz');
+    if(ty===1){ var f=new Uint8Array(288); for(i=0;i<288;i++) f[i]=i<144?8:i<256?9:i<280?7:8; lt=tree(f); dt=tree(new Uint8Array(30).fill(5)); }
+    else{
+      var hl=bits(5)+257, hd=bits(5)+1, hc=bits(4)+4, cl=new Uint8Array(19), L=new Uint8Array(hl+hd);
+      for(i=0;i<hc;i++) cl[OR[i]]=bits(3);
+      var ct=tree(cl);
+      for(i=0;i<hl+hd;){ var q=sym(ct), pv=0, rp; if(q<16){ L[i++]=q; continue; }
+        if(q===16){ pv=L[i-1]; rp=3+bits(2); } else if(q===17) rp=3+bits(3); else rp=11+bits(7);
+        while(rp--) L[i++]=pv; }
+      lt=tree(L.subarray(0,hl)); dt=tree(L.subarray(hl));
+    }
+    for(;;){ var z=sym(lt); if(z<256){ out[op++]=z; continue; } if(z===256) break;
+      z-=257; var len=LB[z]+bits(LE[z]), ds=sym(dt), dist=DB[ds]+bits(DE[ds]);
+      while(len--){ out[op]=out[op-dist]; op++; } }
+  }
+  return out;
+}
 async function gunzip(buf){
-  if(typeof DecompressionStream==='undefined') throw new Error('nogzip');
+  if(typeof DecompressionStream==='undefined') return inflate(buf);
   var ds=new DecompressionStream('gzip');
   var st=new Blob([buf]).stream().pipeThrough(ds);
   return new Uint8Array(await new Response(st).arrayBuffer());
@@ -104,7 +146,7 @@ async function gunzip(buf){
 
 document.getElementById('f').addEventListener('submit', async function(e){
   e.preventDefault();
-  var pass=P.value;
+  var pass=P.value.trim(); P.blur();
   if(!pass) return;
   B.disabled=true; P.disabled=true;
 
