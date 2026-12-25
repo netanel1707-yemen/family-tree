@@ -79,7 +79,7 @@ function prog(pct){ BAR.classList.add('on'); FILL.style.width=pct+'%'; }
 var cached=null;
 async function getBlob(){
   if(cached) return cached;
-  var r=await fetch('data.bin?v=ef495e34dde7',{cache:'no-cache'});
+  var r=await fetch('data.bin?v=2b0a1485ac33',{cache:'no-cache'});
   if(!r.ok) throw new Error('fetch');
   var total=+(r.headers.get('content-length')||0), chunks=[], got=0;
   var rd=r.body && r.body.getReader ? r.body.getReader() : null;
